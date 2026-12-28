@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- v16 -->
+<!-- v17 -->
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
@@ -1390,6 +1390,16 @@
   .set-stat { text-align: center; font-size: 13px; color: var(--text-dim); white-space: nowrap; overflow: hidden; }
   .set-stat.abs { color: var(--accent); }
   .set-row .set-input.odd { border-color: #ffa502; color: #ffa502; background: rgba(255,165,2,.12); }
+
+  /* ── WORKOUT CATEGORY ── */
+  .cat-icon { width: 1.1em; height: 1.1em; vertical-align: -0.18em; margin-right: 8px; color: var(--accent); flex-shrink: 0; }
+  .cat-btn, .cat-item { display: flex; align-items: center; width: 100%; text-align: left; background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text); font: 600 15px 'Raleway', sans-serif; padding: 10px 12px; cursor: pointer; }
+  .cat-item { margin-top: 4px; }
+  .session-meta { flex-wrap: wrap; }
+  .session-meta .session-name-wrap { flex: 0 0 100%; }
+  .cat-item.selected, .cat-chip.selected { border-color: var(--accent); color: var(--accent); }
+  .cat-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .cat-chip { background: var(--surface2); border: 1px solid var(--border); border-radius: 20px; color: var(--text-dim); font: 600 13px 'Raleway', sans-serif; padding: 7px 12px; cursor: pointer; }
 </style>
 </head>
 <body>
@@ -1439,8 +1449,8 @@
         <input type="date" id="session-date-input" class="session-date-input" style="padding: 8px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--surface2); color: var(--text);">
       </div>
       <div class="session-name-wrap">
-        <input type="text" class="session-name-input" id="session-name-input"
-               placeholder="НАЗВАНИЕ ТРЕНИРОВКИ" autocomplete="off">
+        <input type="hidden" id="session-name-input">
+        <div id="cat-picker"></div>
         <div class="autocomplete-list" id="session-name-ac"></div>
       </div>
     </div>
@@ -1879,7 +1889,7 @@ function renderTrainingList() {
 
     card.innerHTML = `
       <div class="training-card-header">
-        <div class="training-card-name">${t.name || 'Без названия'}${draftBadge}</div>
+        <div class="training-card-name">${titleHTML(t.name)}${draftBadge}</div>
         <div class="training-card-date">${formatDateFull(t.date)}</div>
       </div>
       <div class="training-card-exercises">${exTags || '<span style="font-size:11px;color:var(--text-dim)">Упражнений нет</span>'} ${bodyweightTag}</div>`;
@@ -1907,7 +1917,7 @@ function openTrainingModal(id) {
   const t = appData.trainings.find(x => x.id === id);
   if (!t) return;
   activeModalTrainingId = id;
-  document.getElementById('modal-training-name').textContent = t.name || 'Без названия';
+  document.getElementById('modal-training-name').innerHTML = titleHTML(t.name);
   document.getElementById('modal-training-date').textContent = formatDateFull(t.date);
   document.getElementById('modal-training').classList.add('show');
 }
@@ -1953,7 +1963,7 @@ function renderShareScreen(t) {
   const wd = (d.getDay() + 6) % 7;
   const dateLabel = `📅 ${d.getDate()} ${MONTHS_GEN_SHARE[d.getMonth()]} ${d.getFullYear()}, ${WDS_SHARE[wd]}`;
 
-  document.getElementById('sv-name').textContent = t.name || 'Без названия';
+  document.getElementById('sv-name').innerHTML = titleHTML(t.name);
   
   let dateText = dateLabel;
   if (t.bodyweight) {
@@ -2146,6 +2156,7 @@ function openSession(isEdit = false, existingTraining = null) {
   // Name
   const nameInput = document.getElementById('session-name-input');
   nameInput.value = isEdit ? (existingTraining.name || '') : '';
+  initCategoryPicker(nameInput.value);
 
   // Bodyweight
   const bodyweightInput = document.getElementById('bodyweight-input');
@@ -2171,6 +2182,86 @@ function openSession(isEdit = false, existingTraining = null) {
   }
 
   showScreen('session');
+}
+
+// ═══════════════════════════════════════════════
+// WORKOUT CATEGORIES (icons: Lucide, ISC licence)
+// ═══════════════════════════════════════════════
+const CATEGORIES = {
+  full: { label: 'Фулбади', icon: '<path d="M12 8v6" /> <path d="m16 21-.59-1.27A32.6 32.6 0 0 0 12 14a32.6 32.6 0 0 0-3.41 5.73L8 21" /> <path d="M5 6s3.5 2 7 2 7-2 7-2" /> <circle cx="12" cy="4" r="1" fill="currentColor" />' },
+  split: { label: 'Сплит', icon: '<path d="M21 12c.552 0 1.005-.449.95-.998a10 10 0 0 0-8.953-8.951c-.55-.055-.998.398-.998.95v8a1 1 0 0 0 1 1z" /> <path d="M21.21 15.89A10 10 0 1 1 8 2.83" />' },
+  rec: { label: 'Восстановление', icon: '<path d="m11 7-3 5h4l-3 5" /> <path d="M14.856 6H16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.935" /> <path d="M22 14v-4" /> <path d="M5.14 18H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h2.936" />' },
+  cf: { label: 'Кроссфит', icon: '<circle cx="12" cy="5" r="3" /> <path d="M6.5 8a2 2 0 0 0-1.905 1.46L2.1 18.5A2 2 0 0 0 4 21h16a2 2 0 0 0 1.925-2.54L19.4 9.5A2 2 0 0 0 17.48 8Z" />' },
+  run: { label: 'Бег', icon: '<path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0" /> <path d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0" /> <path d="M16 17h4" /> <path d="M4 13h4" />' },
+  other: { label: 'Другое', icon: '<circle cx="12" cy="12" r="1" /> <circle cx="19" cy="12" r="1" /> <circle cx="5" cy="12" r="1" />' }
+};
+const MUSCLES = [['Грудь', /груд/], ['Спина', /спин/], ['Ноги', /ног/], ['Плечи', /плеч/], ['Бицепс', /бицепс|руки/], ['Трицепс', /трицепс|руки/]];
+let pickedCategory = null;
+let pickedMuscles = [];
+
+// Old free-text names are recognised here, so history never has to be rewritten
+function parseName(name) {
+  const n = (name || '').toLowerCase();
+  if (!n || n === 'без названия') return { category: null, muscles: [] };
+  if (/фулб|full ?body/.test(n)) return { category: 'full', muscles: [] };
+  if (/восстан/.test(n)) return { category: 'rec', muscles: [] };
+  if (/кросс|кругов/.test(n)) return { category: 'cf', muscles: [] };
+  if (/^бег/.test(n)) return { category: 'run', muscles: [] };
+  const muscles = MUSCLES.filter(([, re]) => re.test(n)).map(([m]) => m);
+  if (muscles.length || /сплит/.test(n)) return { category: 'split', muscles };
+  return { category: 'other', muscles: [] };
+}
+
+function catIcon(key) {
+  return key ? `<svg class="cat-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${CATEGORIES[key].icon}</svg>` : '';
+}
+const titleHTML = name => catIcon(parseName(name).category) + (name || 'Без названия');
+
+function initCategoryPicker(name) {
+  ({ category: pickedCategory, muscles: pickedMuscles } = parseName(name));
+  renderCategoryPicker(false);
+}
+
+function renderCategoryPicker(open) {
+  const box = document.getElementById('cat-picker');
+  const current = document.getElementById('session-name-input').value;
+  box.innerHTML = '';
+  const add = (parent, cls, html, onClick) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = cls;
+    b.innerHTML = html;
+    b.addEventListener('click', onClick);
+    parent.appendChild(b);
+  };
+  const choose = value => {
+    document.getElementById('session-name-input').value = value;
+    autoSaveSession();
+  };
+  add(box, 'cat-btn', pickedCategory ? catIcon(pickedCategory) + current : 'Выберите тип тренировки ▾', () => renderCategoryPicker(!open));
+  if (open) {
+    Object.entries(CATEGORIES).forEach(([key, c]) => {
+      add(box, 'cat-item' + (key === pickedCategory ? ' selected' : ''), catIcon(key) + c.label, () => {
+        if (key !== pickedCategory) {
+          pickedCategory = key;
+          pickedMuscles = [];
+          choose(c.label);
+        }
+        renderCategoryPicker(false);
+      });
+    });
+  } else if (pickedCategory === 'split') {
+    const chips = document.createElement('div');
+    chips.className = 'cat-chips';
+    MUSCLES.forEach(([m]) => {
+      add(chips, 'cat-chip' + (pickedMuscles.includes(m) ? ' selected' : ''), m, () => {
+        pickedMuscles = pickedMuscles.includes(m) ? pickedMuscles.filter(x => x !== m) : [...pickedMuscles, m];
+        choose(pickedMuscles.join(' · ') || CATEGORIES.split.label);
+        renderCategoryPicker(false);
+      });
+    });
+    box.appendChild(chips);
+  }
 }
 
 // Autocomplete for training name
@@ -3176,7 +3267,7 @@ function renderTrainerCalendar() {
     const bwTag = t.bodyweight ? `<span class="exercise-tag">⚖️ ${t.bodyweight} кг</span>` : '';
     card.innerHTML = `
       <div class="training-card-header">
-        <div class="training-card-name">${t.name || 'Без названия'}</div>
+        <div class="training-card-name">${titleHTML(t.name)}</div>
         <div class="training-card-date">${formatDateFull(t.date)}</div>
       </div>
       <div class="training-card-exercises">${exTags || '<span style="font-size:11px;color:var(--text-dim)">Упражнений нет</span>'} ${bwTag}</div>`;
@@ -3186,7 +3277,7 @@ function renderTrainerCalendar() {
 }
 
 function openTrainerTrainingModal(t) {
-  document.getElementById('trainer-modal-name').textContent = t.name || 'Без названия';
+  document.getElementById('trainer-modal-name').innerHTML = titleHTML(t.name);
   let dateText = formatDateFull(t.date);
   if (t.bodyweight) dateText += ` • ⚖️ ${t.bodyweight} кг`;
   document.getElementById('trainer-modal-date').textContent = dateText;
