@@ -2475,20 +2475,6 @@ function addSetRow(container, weight, reps) {
 
 // FINISH TRAINING
 document.getElementById('btn-finish-training').addEventListener('click', async () => {
-  // Ask about unusual values before saving
-  document.activeElement?.blur();
-  const odd = [];
-  document.querySelectorAll('.exercise-block').forEach(block => {
-    refreshStats(block);
-    const exName = block.querySelector('.exercise-name-input').value.trim();
-    block.querySelectorAll('.set-row').forEach((row, i) => {
-      if (row.querySelector('.set-input.odd')) {
-        odd.push(`${exName}, сет ${i+1}: ${row.querySelector('.weight-input').value} кг × ${row.querySelector('.reps-input').value}`);
-      }
-    });
-  });
-  if (odd.length && !confirm(`Необычные значения:\n\n${odd.join('\n')}\n\nСохранить как есть? (Отмена = исправить)`)) return;
-
   // Cancel any pending auto-saves to prevent _draft flag from being re-added
   clearTimeout(autoSaveTimer);
   
