@@ -1,10 +1,13 @@
 <!DOCTYPE html>
-<!-- v13 -->
+<!-- v14 -->
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Дневник Тренировок</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0d0d0f">
+<link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏋️</text></svg>">
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Raleway:wght@300;400;500;600;700&display=swap');
@@ -2778,13 +2781,13 @@ document.getElementById('settings-token-save-btn').addEventListener('click', asy
   const val = document.getElementById('settings-github-token').value.trim();
   if (!val) { showToast('Введите токен'); return; }
   appData.githubToken = val;
-  console.log('token saved, length:', appData.githubToken.length, 'starts:', val.slice(0,4));
   await saveData(appData);
   updateTrainerSettingsUI();
   showToast('Токен сохранён!');
 });
 document.getElementById('settings-export-btn').addEventListener('click', () => {
-  const dataStr = JSON.stringify(appData, null, 2);
+  const { githubToken, ...exportData } = appData; // the token never leaves this device
+  const dataStr = JSON.stringify(exportData, null, 2);
   const blob = new Blob([dataStr], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -2819,6 +2822,9 @@ document.getElementById('settings-import-btn').addEventListener('click', () => {
         return;
       }
 
+      // Keep this device's token when the data is replaced
+      const currentToken = appData.githubToken;
+
       // Merge or replace?
       if (appData.trainings.length > 0) {
         const confirmMerge = confirm('У вас уже есть тренировки. Объединить с импортируемыми данными? (Отмена = заменить все данные)');
@@ -2850,6 +2856,7 @@ document.getElementById('settings-import-btn').addEventListener('click', () => {
         appData = imported;
       }
 
+      if (currentToken) appData.githubToken = currentToken;
       await saveData(appData);
       document.getElementById('settings-user-name').value = appData.userName || '';
       updateHeaderTitle();
@@ -2904,7 +2911,6 @@ async function createTrainerBin() {
 
 async function syncTrainerBin() {
   const token = getGithubToken();
-  console.log('token length:', token.length, 'first 4:', token.slice(0,4));
   if (!token) { showToast('Введите GitHub токен в настройках'); return false; }
   const payload = { trainings: appData.trainings, userName: appData.userName || '', updatedAt: Date.now() };
   const content = btoa(unescape(encodeURIComponent(JSON.stringify(payload, null, 2))));
@@ -3152,6 +3158,10 @@ async function init() {
 }
 
 init();
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(e => console.warn('SW registration failed', e));
+}
 </script>
 </body>
 </html>
