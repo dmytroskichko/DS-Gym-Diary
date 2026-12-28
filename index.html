@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- v14 -->
+<!-- v15 -->
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
@@ -1382,6 +1382,13 @@
     cursor: pointer;
     margin-top: 16px;
   }
+
+  /* ── SET HISTORY COLUMNS ── */
+  .sets-header, .set-row { display: grid !important; grid-template-columns: 22px minmax(0,1fr) minmax(0,1fr) minmax(0,1.45fr) minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr); gap: 4px !important; align-items: center; }
+  .sets-header span { text-align: center !important; font-size: 9px !important; letter-spacing: 0 !important; white-space: nowrap; }
+  .set-row .set-input { width: 100%; min-width: 0; padding-left: 2px; padding-right: 2px; text-align: center; }
+  .set-stat { text-align: center; font-size: 13px; color: var(--text-dim); white-space: nowrap; overflow: hidden; }
+  .set-stat.abs { color: var(--accent); }
 </style>
 </head>
 <body>
@@ -2121,6 +2128,7 @@ function openSession(isEdit = false, existingTraining = null) {
     dateInput.addEventListener('change', () => {
       const newDate = dateInput.value;
       sessionState.date = newDate;
+      document.querySelectorAll('.exercise-block').forEach(refreshStats);
       dateBadge.textContent = formatDateFull(newDate);
       dateInput.classList.remove('show');
       showToast('Дата изменена');
@@ -2245,7 +2253,7 @@ function addExerciseBlock(existingEx) {
     </div>
     <div class="sets-table">
       <div class="sets-header">
-        <span>Сет</span><span>Вес (кг)</span><span>Повторения</span>
+        <span>Сет</span><span>Макс</span><span>Прошл.</span><span>Вес, кг</span><span>Повт.</span><span>Прошл.</span><span>Макс</span>
       </div>
       <div class="sets-container"></div>
       <button class="btn-add-set">+ НОВЫЙ ПОДХОД</button>
@@ -2258,15 +2266,10 @@ function addExerciseBlock(existingEx) {
   const addSetBtn = block.querySelector('.btn-add-set');
   const prBadge = block.querySelector('.ex-pr-badge');
 
-  function updatePRBadge(name) {
-    const prs = calculatePRs(name);
-    if (prs && prs.bestWeight) {
-      prBadge.textContent = `🏆 ${prs.bestWeight} кг`;
-      prBadge.style.display = 'block';
-    } else {
-      prBadge.style.display = 'none';
-    }
+  function updatePRBadge() {
+    refreshStats(block);
   }
+  block.addEventListener('input', () => refreshStats(block));
 
   // Show badge if editing existing exercise with a name
   if (existingEx && existingEx.name) updatePRBadge(existingEx.name);
@@ -2401,8 +2404,12 @@ function addSetRow(container, weight, reps) {
 
   row.innerHTML = `
     <div class="set-num">${setNum}</div>
+    <div class="set-stat abs stat-abs-weight">—</div>
+    <div class="set-stat stat-prev-weight">—</div>
     <input type="number" class="set-input weight-input" placeholder="—" value="${prefillWeight || ''}" inputmode="decimal" min="0" step="0.5">
-    <input type="number" class="set-input reps-input" placeholder="—" value="${reps || ''}" inputmode="numeric" min="0">`;
+    <input type="number" class="set-input reps-input" placeholder="—" value="${reps || ''}" inputmode="numeric" min="0">
+    <div class="set-stat stat-prev-reps">—</div>
+    <div class="set-stat abs stat-abs-reps">—</div>`;
 
   const weightInput = row.querySelector('.weight-input');
   const repsInput = row.querySelector('.reps-input');
@@ -2452,6 +2459,7 @@ function addSetRow(container, weight, reps) {
   });
 
   container.appendChild(row);
+  refreshStats(container.closest('.exercise-block'));
   return row;
 }
 
@@ -2581,6 +2589,62 @@ document.getElementById('rest-timer-add').addEventListener('click', () => {
   restTimerRemaining += 30;
   updateTimerDisplay();
 });
+
+// ═══════════════════════════════════════════════
+// SET HISTORY (saved workouts only, never the one being edited)
+// ═══════════════════════════════════════════════
+function exerciseHistory(name) {
+  const key = name.trim().toLowerCase();
+  if (!key) return [];
+  return appData.trainings
+    .filter(t => !t._draft && t.id !== sessionState?.trainingId)
+    .map(t => ({
+      date: t.date,
+      createdAt: t.createdAt || 0,
+      sets: (t.exercises || [])
+        .filter(ex => (ex.name || '').trim().toLowerCase() === key)
+        .flatMap(ex => ex.sets || [])
+        .map(s => ({ weight: parseFloat(s.weight), reps: parseInt(s.reps) }))
+        .filter(s => !isNaN(s.weight))
+    }))
+    .filter(w => w.sets.length)
+    .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt); // newest first
+}
+
+function maxOf(values) {
+  const nums = values.filter(v => !isNaN(v));
+  return nums.length ? Math.max(...nums) : null;
+}
+
+function refreshStats(block) {
+  if (!block) return;
+  const all = exerciseHistory(block.querySelector('.exercise-name-input').value);
+  const earlier = all.filter(w => w.date <= sessionState.date);
+  const allSets = all.flatMap(w => w.sets);
+  const absWeight = maxOf(allSets.map(s => s.weight));
+  const prevWeight = earlier.length ? maxOf(earlier[0].sets.map(s => s.weight)) : null;
+  const show = v => v === null ? '—' : v;
+
+  const badge = block.querySelector('.ex-pr-badge');
+  if (absWeight === null) {
+    badge.style.display = 'none';
+  } else {
+    const reps = maxOf(allSets.filter(s => s.weight === absWeight).map(s => s.reps));
+    badge.textContent = `🏆 ${absWeight} × ${show(reps)}`;
+    badge.style.display = 'block';
+  }
+
+  block.querySelectorAll('.set-row').forEach(row => {
+    const weight = parseFloat(row.querySelector('.weight-input').value);
+    const at = sets => sets.filter(s => s.weight === weight && !isNaN(s.reps));
+    // Latest earlier workout that used this weight (the previous one, if it did)
+    const last = earlier.find(w => at(w.sets).length);
+    row.querySelector('.stat-abs-weight').textContent = show(absWeight);
+    row.querySelector('.stat-prev-weight').textContent = show(prevWeight);
+    row.querySelector('.stat-prev-reps').textContent = show(last ? maxOf(at(last.sets).map(s => s.reps)) : null);
+    row.querySelector('.stat-abs-reps').textContent = show(maxOf(at(allSets).map(s => s.reps)));
+  });
+}
 
 // ═══════════════════════════════════════════════
 // PERSONAL RECORDS & PROGRESS TRACKING
