@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- v15 -->
+<!-- v16 -->
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
@@ -1389,6 +1389,7 @@
   .set-row .set-input { width: 100%; min-width: 0; padding-left: 2px; padding-right: 2px; text-align: center; }
   .set-stat { text-align: center; font-size: 13px; color: var(--text-dim); white-space: nowrap; overflow: hidden; }
   .set-stat.abs { color: var(--accent); }
+  .set-row .set-input.odd { border-color: #ffa502; color: #ffa502; background: rgba(255,165,2,.12); }
 </style>
 </head>
 <body>
@@ -2270,6 +2271,13 @@ function addExerciseBlock(existingEx) {
     refreshStats(block);
   }
   block.addEventListener('input', () => refreshStats(block));
+  block.addEventListener('focusout', e => {
+    const input = e.target;
+    setTimeout(() => {
+      refreshStats(block);
+      if (input.classList.contains('odd')) showToast(`⚠️ Проверьте значение: ${input.value}`);
+    }, 200);
+  });
 
   // Show badge if editing existing exercise with a name
   if (existingEx && existingEx.name) updatePRBadge(existingEx.name);
@@ -2432,7 +2440,8 @@ function addSetRow(container, weight, reps) {
       const exerciseName = exerciseBlock?.querySelector('.exercise-name-input')?.value?.trim();
       const r = repsInput.value.trim();
       if (exerciseName && r) {
-        if (isPR(exerciseName, w, r)) showToast('🏆 Новый рекорд!');
+        refreshStats(exerciseBlock);
+        if (!row.querySelector('.set-input.odd') && isPR(exerciseName, w, r)) showToast('🏆 Новый рекорд!');
       }
       startRestTimer(appData.restTimer || 90);
     }, 150);
@@ -2449,7 +2458,8 @@ function addSetRow(container, weight, reps) {
     if (!w || !r) return;
     const exerciseBlock = container.closest('.exercise-block');
     const exerciseName = exerciseBlock?.querySelector('.exercise-name-input')?.value?.trim();
-    if (exerciseName && isPR(exerciseName, w, r)) showToast('🏆 Новый рекорд!');
+    refreshStats(exerciseBlock);
+    if (exerciseName && !row.querySelector('.set-input.odd') && isPR(exerciseName, w, r)) showToast('🏆 Новый рекорд!');
     startRestTimer(appData.restTimer || 90);
     // Scroll to bottom buttons now that the set is complete
     setTimeout(() => {
@@ -2465,6 +2475,20 @@ function addSetRow(container, weight, reps) {
 
 // FINISH TRAINING
 document.getElementById('btn-finish-training').addEventListener('click', async () => {
+  // Ask about unusual values before saving
+  document.activeElement?.blur();
+  const odd = [];
+  document.querySelectorAll('.exercise-block').forEach(block => {
+    refreshStats(block);
+    const exName = block.querySelector('.exercise-name-input').value.trim();
+    block.querySelectorAll('.set-row').forEach((row, i) => {
+      if (row.querySelector('.set-input.odd')) {
+        odd.push(`${exName}, сет ${i+1}: ${row.querySelector('.weight-input').value} кг × ${row.querySelector('.reps-input').value}`);
+      }
+    });
+  });
+  if (odd.length && !confirm(`Необычные значения:\n\n${odd.join('\n')}\n\nСохранить как есть? (Отмена = исправить)`)) return;
+
   // Cancel any pending auto-saves to prevent _draft flag from being re-added
   clearTimeout(autoSaveTimer);
   
@@ -2643,6 +2667,20 @@ function refreshStats(block) {
     row.querySelector('.stat-prev-weight').textContent = show(prevWeight);
     row.querySelector('.stat-prev-reps').textContent = show(last ? maxOf(at(last.sets).map(s => s.reps)) : null);
     row.querySelector('.stat-abs-reps').textContent = show(maxOf(at(allSets).map(s => s.reps)));
+
+    // Likely typos are highlighted once the field has been left
+    const weightInput = row.querySelector('.weight-input');
+    const repsInput = row.querySelector('.reps-input');
+    const reps = parseInt(repsInput.value);
+    const refReps = maxOf(at(allSets).map(s => s.reps)) ?? maxOf(allSets.map(s => s.reps));
+    const oddWeight = !isNaN(weight) && (absWeight > 0
+      ? weight > Math.max(absWeight * 1.2, absWeight + 5) || weight < absWeight * 0.25
+      : weight > 400);
+    const oddReps = !isNaN(reps) && (refReps !== null
+      ? reps > refReps + Math.max(4, refReps * 0.4)
+      : reps > 50);
+    weightInput.classList.toggle('odd', oddWeight && document.activeElement !== weightInput);
+    repsInput.classList.toggle('odd', oddReps && document.activeElement !== repsInput);
   });
 }
 
