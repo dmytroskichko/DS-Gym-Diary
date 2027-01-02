@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- v17 -->
+<!-- v18 -->
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
@@ -2738,8 +2738,8 @@ function refreshStats(block) {
   block.querySelectorAll('.set-row').forEach(row => {
     const weight = parseFloat(row.querySelector('.weight-input').value);
     const at = sets => sets.filter(s => s.weight === weight && !isNaN(s.reps));
-    // Latest earlier workout that used this weight (the previous one, if it did)
-    const last = earlier.find(w => at(w.sets).length);
+    // Only the previous workout with this exercise; a dash if this weight wasn't used then
+    const last = earlier[0];
     row.querySelector('.stat-abs-weight').textContent = show(absWeight);
     row.querySelector('.stat-prev-weight').textContent = show(prevWeight);
     row.querySelector('.stat-prev-reps').textContent = show(last ? maxOf(at(last.sets).map(s => s.reps)) : null);
