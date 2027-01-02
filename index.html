@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- v21 -->
+<!-- v22 -->
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
@@ -1404,18 +1404,19 @@
   /* ── EXERCISE PICKER ── */
   #ex-picker { position: fixed; inset: 0; z-index: 900; background: var(--bg, #0d0d0f); display: none; flex-direction: column; overflow-y: auto; padding: calc(env(safe-area-inset-top, 0px) + 10px) 12px 12px; }
   #ex-picker.show { display: flex; }
-  #ex-picker h4 { font: 700 10px 'Raleway', sans-serif; letter-spacing: 2px; color: var(--text-dim); margin: 10px 0 6px; flex-shrink: 0; }
-  .pk-top { display: flex; gap: 6px; align-items: stretch; }
-  .pk-search { flex: 1; min-width: 0; resize: none; background: var(--surface2); border: 1px solid var(--border); border-radius: 12px; color: var(--text); font: 15px 'Raleway', sans-serif; padding: 9px 10px; }
-  .pk-close, .pk-add { border: 1px solid var(--border); border-radius: 12px; background: var(--surface2); color: var(--text); font: 700 13px 'Raleway', sans-serif; padding: 0 11px; cursor: pointer; }
-  .pk-add { background: var(--accent); color: #000; border-color: var(--accent); }
-  .pk-chips { display: flex; flex-wrap: wrap; gap: 6px; flex-shrink: 0; }
-  .pk-chips small { color: var(--text-dim); opacity: .6; }
-  .pk-chip { background: var(--surface2); border: 1px solid var(--border); border-radius: 20px; color: var(--text-dim); font: 600 13px 'Raleway', sans-serif; padding: 6px 11px; cursor: pointer; }
-  .pk-chip.on { border-color: var(--accent); color: var(--accent); }
-  .pk-chip.more { border-style: dashed; }
-  .pk-list { flex: 1 0 180px; height: 180px; overflow-y: auto; }
-  .pk-item { display: block; width: 100%; text-align: left; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; color: var(--text); font: 14px 'Raleway', sans-serif; padding: 9px 11px; margin-bottom: 5px; cursor: pointer; }
+  #ex-picker > * { flex-shrink: 0; }
+  #ex-picker h4 { font: 700 12px 'Raleway', sans-serif; letter-spacing: 2px; color: var(--text-dim); margin: 12px 0 8px; }
+  #ex-picker button { font-family: 'Raleway', sans-serif; cursor: pointer; }
+  .pk-top { display: flex; gap: 8px; align-items: stretch; margin-bottom: 8px; }
+  .pk-search { flex: 1; min-width: 0; height: 68px; resize: none; background: var(--surface2); border: 2px solid var(--border); border-radius: 14px; color: var(--text); font: 600 18px 'Raleway', sans-serif; line-height: 1.25; padding: 7px 12px; }
+  .pk-close { min-width: 56px; border: 2px solid var(--border); border-radius: 14px; background: var(--surface2); color: var(--text); font-size: 20px; }
+  .pk-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .pk-big { background: var(--surface2); border: 2px solid var(--border); border-radius: 14px; color: var(--text); font-size: 17px; font-weight: 700; padding: 6px; line-height: 1.15; overflow-wrap: anywhere; }
+  .pk-big.on { border-color: var(--accent); color: var(--accent); }
+  .pk-big.own { border-style: dashed; color: var(--text-dim); }
+  .pk-chosen { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 60px; margin-bottom: 8px; padding: 0 18px; flex-shrink: 0; background: var(--accent); border: 2px solid var(--accent); border-radius: 14px; color: #000; font-size: 20px; font-weight: 800; }
+  .pk-add { width: 100%; min-height: 64px; margin-top: 12px; background: var(--accent); border: 0; border-radius: 14px; color: #000; font-size: 18px; font-weight: 800; }
+  .pk-item { display: block; width: 100%; min-height: 58px; text-align: left; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; color: var(--text); font-size: 18px; line-height: 1.25; padding: 8px 14px; margin-bottom: 8px; }
   .exercise-name-input { cursor: pointer; }
 </style>
 </head>
@@ -2665,7 +2666,7 @@ function openExercisePicker(onPick) {
     el.id = 'ex-picker';
     el.innerHTML = `<div class="pk-top"><button type="button" class="pk-close">✕</button>
       <textarea class="pk-search" rows="2" placeholder="🔍 Поиск" autocomplete="off"></textarea>
-      <button type="button" class="pk-add">＋ Добавить</button></div><div class="pk-blocks"></div>
+      </div><div class="pk-blocks"></div><button type="button" class="pk-add">ДОБАВИТЬ УПРАЖНЕНИЕ</button>
       <h4 class="pk-title"></h4><div class="pk-list"></div>`;
     document.body.appendChild(el);
     el.querySelector('.pk-close').addEventListener('click', closeExercisePicker);
@@ -2710,11 +2711,31 @@ function effectiveMovement(all) {
   return [...new Set(all.map(x => x.mv))].find(m => nameKey(m) === first) || '';
 }
 
+// Built-in options plus the user's own, alphabetically, "Другое" last
+function pickerOptions(kind, values) {
+  return [...new Set([...values, ...((appData.customOptions || {})[kind] || [])].filter(Boolean))]
+    .sort((a, b) => (a === 'Другое') - (b === 'Другое') || a.localeCompare(b, 'ru'));
+}
+
+async function addPickerOption(kind, title, existing, select) {
+  const value = (prompt(title) || '').trim().replace(/\s+/g, ' ');
+  if (!value) return;
+  const known = existing.find(v => nameKey(v) === nameKey(value));
+  if (!known) {
+    appData.customOptions = appData.customOptions || {};
+    appData.customOptions[kind] = [...(appData.customOptions[kind] || []), value];
+    await saveData(appData);
+  }
+  if (!pk) return;
+  select(known || value);
+  renderPicker();
+}
+
 function renderPicker() {
   const el = document.getElementById('ex-picker');
   const all = allExercises();
   const used = lastUsedMap();
-  const recent = (a, b) => (used.get(nameKey(b.name)) || '').localeCompare(used.get(nameKey(a.name)) || '') || a.name.localeCompare(b.name);
+  const recent = (a, b) => (used.get(nameKey(b.name)) || '').localeCompare(used.get(nameKey(a.name)) || '') || a.name.localeCompare(b.name, 'ru');
   all.sort(recent);
   if (!pk.typed) pk.text = composedName();
   const box = el.querySelector('.pk-search');
@@ -2722,83 +2743,88 @@ function renderPicker() {
 
   const words = pk.typed ? nameKey(pk.text).split(' ').filter(Boolean) : [];
   const matchesText = x => words.every(w => nameKey(x.name).includes(w));
-  const mv = effectiveMovement(all);
+  const movements = pickerOptions('mv', all.map(x => x.mv));
+  const first = nameKey(pk.text).split(' ')[0];
+  const mv = pk.mv || movements.find(m => nameKey(m) === first) || '';
   const ofMovement = all.filter(x => x.mv === mv);
-  const uniq = a => [...new Set(a.filter(Boolean))];
 
   const blocks = el.querySelector('.pk-blocks');
   blocks.innerHTML = '';
-  const block = (title, values, selected, onTap, key, every) => {
-    const h = document.createElement('h4');
-    h.textContent = title;
-    const row = document.createElement('div');
-    row.className = 'pk-chips';
-    blocks.append(h, row);
-    if (values === null) { row.innerHTML = '<small>🔒 сначала выберите движение</small>'; return; }
-    const extra = every ? every.filter(v => !values.includes(v)) : [];
-    const shown = pk.more[key] ? [...values, ...extra] : values;
-    const chip = (label, cls, fn) => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'pk-chip' + cls;
-      b.textContent = label;
-      b.addEventListener('click', fn);
-      row.appendChild(b);
-    };
-    shown.forEach(v => chip(v, selected(v) ? ' on' : '', () => { onTap(v); if (pk.more[key]) pk.more[key] = false; renderPicker(); }));
-    if (extra.length) chip(pk.more[key] ? 'меньше' : 'ещё…', ' more', () => { pk.more[key] = !pk.more[key]; renderPicker(); });
+  const button = (parent, cls, label, fn) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = cls;
+    b.textContent = label;
+    b.addEventListener('click', fn);
+    parent.appendChild(b);
+    return b;
+  };
+  // Once a movement or tool is chosen, only the choice stays on screen
+  const chosen = (label, clear) => {
+    const b = button(blocks, 'pk-chosen', '', () => { clear(); renderPicker(); });
+    b.innerHTML = '<span></span><span>✕</span>';
+    b.firstChild.textContent = label;
+  };
+  const grid = (title, kind, prompt_, values, isOn, onTap) => {
+    if (title) {
+      const h = document.createElement('h4');
+      h.textContent = title;
+      blocks.appendChild(h);
+    }
+    const g = document.createElement('div');
+    g.className = 'pk-grid';
+    // Buttons shrink as the block grows, but stay easy to hit
+    const rows = Math.ceil((values.length + 1) / 2);
+    const height = Math.max(52, Math.min(68, Math.floor((window.innerHeight - 100) / rows) - 8));
+    g.style.gridAutoRows = `minmax(${height}px, auto)`;
+    blocks.appendChild(g);
+    values.forEach(v => button(g, 'pk-big' + (isOn(v) ? ' on' : ''), v, () => { onTap(v); renderPicker(); }));
+    button(g, 'pk-big own', '＋ своё', () => addPickerOption(kind, prompt_, values, onTap));
   };
   // A tap rebuilds the name, unless the user has written a name of their own
   const compose = () => {
-    const onlyMovement = [...new Set(all.map(x => x.mv))].some(m => nameKey(m) === nameKey(pk.text));
-    if (pk.typed && (onlyMovement || !pk.text.trim())) pk.typed = false;
+    if (pk.typed && movements.some(m => nameKey(m) === nameKey(pk.text))) pk.typed = false;
+    pk.mv = mv;
   };
+  const reset = () => { pk.mv = ''; pk.mu = ''; pk.tool = ''; pk.spec = []; pk.typed = false; pk.text = ''; };
 
-  const movements = uniq(all.filter(x => (!pk.mu || mv || x.mu === pk.mu) && (mv || matchesText(x))).map(x => x.mv));
-  // Only a few movements are shown, to leave room for the exercise list
-  block('ДВИЖЕНИЕ', mv ? [mv] : movements.slice(0, 7), v => v === mv, v => {
-    compose();
-    const clear = v === mv;
-    pk.mv = clear ? '' : v;
-    pk.mu = ''; pk.tool = ''; pk.spec = []; pk.more = {};
-    if (clear) { pk.typed = false; pk.text = ''; }
-  }, 'mv', mv || !pk.typed ? uniq(all.filter(x => !pk.mu || mv || x.mu === pk.mu).map(x => x.mv)) : movements);
+  if (!mv) {
+    const shown = words.length ? movements.filter(m => all.some(x => x.mv === m && matchesText(x))) : movements;
+    grid('', 'mv', 'Новое движение', shown, () => false, v => { if (!words.length) pk.typed = false; pk.mv = v; });
+  } else {
+    chosen(mv, reset);
+    if (!pk.tool) {
+      grid('ИНСТРУМЕНТ', 'tool', 'Новый инструмент', pickerOptions('tool', PICK_TOOLS), () => false, v => { compose(); pk.tool = v; });
+    } else {
+      chosen(pk.tool, () => { compose(); pk.tool = ''; pk.mu = ''; pk.spec = []; });
+      grid('МЫШЦЫ', 'mu', 'Новая группа мышц', pickerOptions('mu', ofMovement.length ? [pk.mu, ...ofMovement.map(x => x.mu)] : PICK_MUSCLES), v => v === pk.mu,
+        v => { compose(); pk.mu = v === pk.mu ? '' : v; });
+      grid('ОСОБЕННОСТИ', 'spec', 'Новая особенность', pickerOptions('spec', ['сидя', 'стоя', 'лежа', ...pk.spec, ...ofMovement.flatMap(x => x.spec)]), v => pk.spec.includes(v),
+        v => { compose(); pk.spec = pk.spec.includes(v) ? pk.spec.filter(x => x !== v) : [...pk.spec, v]; });
+    }
+  }
 
-  const byMuscle = ofMovement.filter(x => !pk.mu || x.mu === pk.mu);
-  const byTool = byMuscle.filter(x => !pk.tool || x.tool === pk.tool);
-  block('МЫШЦЫ', mv ? uniq([pk.mu, ...ofMovement.map(x => x.mu)]) : null, v => v === pk.mu,
-    v => { compose(); pk.mv = mv; pk.mu = v === pk.mu ? '' : v; }, 'mu', PICK_MUSCLES);
-  block('ИНСТРУМЕНТ', mv ? uniq([pk.tool, ...byMuscle.map(x => x.tool)]) : null, v => v === pk.tool,
-    v => { compose(); pk.mv = mv; pk.tool = v === pk.tool ? '' : v; }, 'tool', PICK_TOOLS);
-  block('ОСОБЕННОСТИ', mv ? uniq([...pk.spec, ...byTool.flatMap(x => x.spec)]) : null, v => pk.spec.includes(v),
-    v => { compose(); pk.mv = mv; pk.spec = pk.spec.includes(v) ? pk.spec.filter(x => x !== v) : [...pk.spec, v]; }, 'spec',
-    uniq(all.flatMap(x => x.spec)));
+  const add = el.querySelector('.pk-add');
+  // a movement alone is not an exercise yet
+  add.style.display = pk.text.trim() && !movements.some(m => nameKey(m) === nameKey(pk.text)) ? 'block' : 'none';
 
+  // Existing exercises that fit the choices, most recent first
   const fits = x => (!mv || x.mv === mv) && (!pk.mu || x.mu === pk.mu) && (!pk.tool || x.tool === pk.tool)
     && pk.spec.every(v => x.spec.includes(v)) && matchesText(x);
   let list = all.filter(fits);
-  let title = 'УПРАЖНЕНИЯ, СНАЧАЛА НЕДАВНИЕ';
+  let title = 'НЕДАВНИЕ';
   if (!list.length) {
     title = 'ПОХОЖИЕ';
     const score = x => (x.mu === pk.mu) * 2 + (x.tool === pk.tool) + pk.spec.filter(v => x.spec.includes(v)).length;
     list = all.filter(x => x.mv === mv).sort((a, b) => score(b) - score(a) || recent(a, b));
   }
-  // Without a movement picked, the muscle groups of today's split come first
   if (!mv && !words.length && pickedMuscles.length) {
     list.sort((a, b) => pickedMuscles.includes(b.mu) - pickedMuscles.includes(a.mu));
   }
-  el.querySelector('.pk-title').textContent = title;
+  el.querySelector('.pk-title').textContent = list.length ? title : '';
   const listBox = el.querySelector('.pk-list');
   listBox.innerHTML = '';
-  list.forEach(x => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'pk-item';
-    b.textContent = x.name;
-    b.addEventListener('click', () => finishPick(x.name));
-    listBox.appendChild(b);
-  });
-  el.querySelector('.pk-add').style.display = pk.text.trim() ? 'block' : 'none';
+  list.forEach(x => button(listBox, 'pk-item', x.name, () => finishPick(x.name)));
 }
 
 // ═══════════════════════════════════════════════
@@ -3382,6 +3408,10 @@ document.getElementById('settings-import-btn').addEventListener('click', () => {
           // Merge name lists
           imported.trainingNames?.forEach(n => {
             if (!appData.trainingNames.includes(n)) appData.trainingNames.push(n);
+          });
+          Object.entries(imported.customOptions || {}).forEach(([kind, values]) => {
+            appData.customOptions = appData.customOptions || {};
+            appData.customOptions[kind] = [...new Set([...(appData.customOptions[kind] || []), ...values])];
           });
           imported.customExercises?.forEach(x => {
             appData.customExercises = appData.customExercises || [];
