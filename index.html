@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- v20 -->
+<!-- v21 -->
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
@@ -1741,7 +1741,7 @@ const NAME_GROUPS = `
 Жим в тренажере на трицепс|Жим в тренажёре на трицепс
 Разгибание верхнего блока с канатом на трицепс|Тяга верхнего блока с канатом на трицепс|Тяга верхнего блока с веревкой|Тяга верхнего блока с косичкой
 Жим гантели из-за головы на трицепс|Жим гантели из-за головы|Жим гантели на трицепс сидя
-Жим Z штанги французский|Жим французский
+Жим штанги-EZ французский|Жим Z штанги французский|Жим французский
 Приседания со штангой|Присед
 Приседания в Смите
 Приседания в гаке|Гак приседания|Приседания гак
@@ -1768,7 +1768,8 @@ const NAME_GROUPS = `
 Подъем штанги перед собой|Выведение штанги перед собой на переднюю дельту
 Подъем гантели перед собой|Подъем гантели перед собой стоя
 Протяжка штанги стоя|Тяга штанги стоя на дельты|Протяжка штанги стоя на дельты|Подъем штанги перед собой стоя (протяжка)
-Подъем штанги на бицепс стоя|Сгибание рук со штангой на бицепс стоя|Сгибание рук со штангой на бицепс, ровный гриф|Подъем w штанги на бицепс стоя
+Подъем штанги на бицепс стоя|Сгибание рук со штангой на бицепс стоя|Сгибание рук со штангой на бицепс, ровный гриф
+Подъем штанги-EZ на бицепс стоя|Подъем w штанги на бицепс стоя
 Подъем штанги на бицепс стоя хватом сверху|Сгибание рук со штангой на бицепс стоя хватом сверху
 Подъем гантелей на бицепс стоя молотки|Подъем гантелей на бицепс молотки|Сгибание рук с гантелями "молотки"
 Подъем гантелей на бицепс стоя|Сгибание рук с гантелями стоя
@@ -1790,10 +1791,26 @@ NAME_GROUPS.trim().split('\n').forEach(line => {
 const canonicalName = n => NAME_MAP.get(nameKey(n)) || n;
 
 function renameExercises(data) {
-  if (data.namesVersion === 1) return false;
+  if (data.namesVersion === 2) return false;
+  // W-bar curls had been merged into the straight bar: find them again by workout and position
+  const ezCurls = new Set(["mmqbxvw5z4vry:3", "mozw5s6e68bjf:4"]);
+  (data.trainings || []).forEach(t => (t.exercises || []).forEach((e, i) => {
+    if (ezCurls.has(t.id + ':' + i) && nameKey(e.name) === nameKey('Подъем штанги на бицепс стоя')) e.name = 'Подъем штанги-EZ на бицепс стоя';
+  }));
+  // exercises the user created with the former W / Z bar options
+  (data.customExercises || []).forEach(x => {
+    if (x.tool !== 'W-штанга' && x.tool !== 'Z-штанга') return;
+    const newName = x.name.replace(/[WZ][- ]штанги/, 'штанги-EZ');
+    const oldKey = nameKey(x.name);
+    (data.trainings || []).forEach(t => (t.exercises || []).forEach(e => { if (nameKey(e.name) === oldKey) e.name = newName; }));
+    data.exerciseNames = (data.exerciseNames || []).map(n => nameKey(n) === oldKey ? newName : n);
+    x.name = newName; x.tool = 'Штанга-EZ';
+  });
   (data.trainings || []).forEach(t => (t.exercises || []).forEach(e => { e.name = canonicalName(e.name); }));
   data.exerciseNames = [...new Set((data.exerciseNames || []).map(canonicalName))];
-  data.namesVersion = 1;
+  if ((data.trainings || []).some(t => (t.exercises || []).some(e => e.name === 'Подъем штанги-EZ на бицепс стоя'))
+      && !data.exerciseNames.includes('Подъем штанги-EZ на бицепс стоя')) data.exerciseNames.push('Подъем штанги-EZ на бицепс стоя');
+  data.namesVersion = 2;
   return true;
 }
 
@@ -2527,7 +2544,7 @@ function addExerciseBlock(existingEx) {
 const CATALOG = `
 Бег легкий|Бег|Ноги||легкий
 Выпады с гантелями с платформы|Выпады|Ноги|Гантели|с платформы
-Жим Z штанги французский|Жим|Трицепс|Z-штанга|французский
+Жим штанги-EZ французский|Жим|Трицепс|Штанга-EZ|французский
 Жим в Смите на наклонной скамье головой вверх|Жим|Грудь|Смит|на наклонной скамье;головой вверх
 Жим в Смите на наклонной скамье головой вниз|Жим|Грудь|Смит|на наклонной скамье;головой вниз
 Жим в Смите сидя|Жим|Плечи|Смит|сидя
@@ -2559,6 +2576,7 @@ const CATALOG = `
 Подъем гантелей на бицепс стоя молотки|Подъем|Бицепс|Гантели|стоя;молотки
 Подъем гантели перед собой|Подъем|Плечи|Гантели|перед собой
 Подъем штанги на бицепс стоя|Подъем|Бицепс|Штанга|стоя
+Подъем штанги-EZ на бицепс стоя|Подъем|Бицепс|Штанга-EZ|стоя
 Подъем штанги на бицепс стоя хватом сверху|Подъем|Бицепс|Штанга|стоя;хватом сверху
 Подъем штанги перед собой|Подъем|Плечи|Штанга|перед собой
 Примоболан|Другое|Другое||
@@ -2603,8 +2621,8 @@ const CATALOG = `
   return { name, mv, mu, tool, spec: spec ? spec.split(';') : [] };
 });
 const PICK_MUSCLES = ['Грудь','Спина','Ноги','Плечи','Бицепс','Трицепс','Другое'];
-const PICK_TOOLS = ['Штанга','W-штанга','Z-штанга','Гантели','Блок','Тренажер','Смит','Хаммер','Свой вес'];
-const TOOL_PHRASE = { 'Штанга':'штанги', 'W-штанга':'W-штанги', 'Z-штанга':'Z штанги', 'Гантели':'гантелей', 'Блок':'блока', 'Тренажер':'в тренажере', 'Смит':'в Смите', 'Хаммер':'в Хаммере' };
+const PICK_TOOLS = ['Штанга','Штанга-EZ','Гантели','Блок','Тренажер','Смит','Хаммер','Свой вес'];
+const TOOL_PHRASE = { 'Штанга':'штанги', 'Штанга-EZ':'штанги-EZ', 'Гантели':'гантелей', 'Блок':'блока', 'Тренажер':'в тренажере', 'Смит':'в Смите', 'Хаммер':'в Хаммере' };
 
 let pk = null; // state of the open picker
 
@@ -3676,7 +3694,7 @@ async function init() {
   const before = JSON.stringify(appData);
   if (renameExercises(appData)) {
     // Keep an untouched copy on the device before saving the new names
-    try { localStorage.setItem(STORAGE_KEY + '-before-rename', before); } catch(e) {}
+    try { localStorage.setItem(STORAGE_KEY + '-before-ez', before); } catch(e) {}
     await saveData(appData);
   }
   currentViewDate = new Date();
