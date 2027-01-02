@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- v19 -->
+<!-- v20 -->
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
@@ -1400,6 +1400,23 @@
   .cat-item.selected, .cat-chip.selected { border-color: var(--accent); color: var(--accent); }
   .cat-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
   .cat-chip { background: var(--surface2); border: 1px solid var(--border); border-radius: 20px; color: var(--text-dim); font: 600 13px 'Raleway', sans-serif; padding: 7px 12px; cursor: pointer; }
+
+  /* ── EXERCISE PICKER ── */
+  #ex-picker { position: fixed; inset: 0; z-index: 900; background: var(--bg, #0d0d0f); display: none; flex-direction: column; overflow-y: auto; padding: calc(env(safe-area-inset-top, 0px) + 10px) 12px 12px; }
+  #ex-picker.show { display: flex; }
+  #ex-picker h4 { font: 700 10px 'Raleway', sans-serif; letter-spacing: 2px; color: var(--text-dim); margin: 10px 0 6px; flex-shrink: 0; }
+  .pk-top { display: flex; gap: 6px; align-items: stretch; }
+  .pk-search { flex: 1; min-width: 0; resize: none; background: var(--surface2); border: 1px solid var(--border); border-radius: 12px; color: var(--text); font: 15px 'Raleway', sans-serif; padding: 9px 10px; }
+  .pk-close, .pk-add { border: 1px solid var(--border); border-radius: 12px; background: var(--surface2); color: var(--text); font: 700 13px 'Raleway', sans-serif; padding: 0 11px; cursor: pointer; }
+  .pk-add { background: var(--accent); color: #000; border-color: var(--accent); }
+  .pk-chips { display: flex; flex-wrap: wrap; gap: 6px; flex-shrink: 0; }
+  .pk-chips small { color: var(--text-dim); opacity: .6; }
+  .pk-chip { background: var(--surface2); border: 1px solid var(--border); border-radius: 20px; color: var(--text-dim); font: 600 13px 'Raleway', sans-serif; padding: 6px 11px; cursor: pointer; }
+  .pk-chip.on { border-color: var(--accent); color: var(--accent); }
+  .pk-chip.more { border-style: dashed; }
+  .pk-list { flex: 1 0 180px; height: 180px; overflow-y: auto; }
+  .pk-item { display: block; width: 100%; text-align: left; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; color: var(--text); font: 14px 'Raleway', sans-serif; padding: 9px 11px; margin-bottom: 5px; cursor: pointer; }
+  .exercise-name-input { cursor: pointer; }
 </style>
 </head>
 <body>
@@ -2373,7 +2390,8 @@ function renderACList(el, items, onSelect) {
 
 // NEW EXERCISE button
 document.getElementById('btn-new-exercise').addEventListener('click', () => {
-  addExerciseBlock(null);
+  openExercisePicker(name => {
+  addExerciseBlock({ name, sets: [] });
   setTimeout(() => {
     const blocks = document.querySelectorAll('.exercise-block');
     if (blocks.length) {
@@ -2383,6 +2401,8 @@ document.getElementById('btn-new-exercise').addEventListener('click', () => {
       target.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
   }, 100);
+    autoSaveSession();
+  });
 });
 
 // NOTE button
@@ -2391,6 +2411,7 @@ document.getElementById('btn-add-note').addEventListener('click', () => {
   na.classList.toggle('show');
   if (na.classList.contains('show')) document.getElementById('note-textarea').focus();
 });
+
 
 document.getElementById('bodyweight-input').addEventListener('blur', autoSaveSession);
 document.getElementById('note-textarea').addEventListener('blur', autoSaveSession);
@@ -2412,7 +2433,7 @@ function addExerciseBlock(existingEx) {
     <div class="exercise-header">
       <div class="exercise-number">#${exNum}</div>
       <div class="exercise-name-wrap">
-        <input type="text" class="exercise-name-input" placeholder="Название упражнения" autocomplete="off" value="${existingEx ? (existingEx.name || '') : ''}">
+        <input type="text" class="exercise-name-input" placeholder="Название упражнения" readonly value="${existingEx ? (existingEx.name || '') : ''}">
         <div class="autocomplete-list ex-ac"></div>
       </div>
       <div class="ex-pr-badge" style="display:none"></div>
@@ -2427,7 +2448,6 @@ function addExerciseBlock(existingEx) {
     </div>`;
 
   const nameInput = block.querySelector('.exercise-name-input');
-  const acList = block.querySelector('.ex-ac');
   const setsContainer = block.querySelector('.sets-container');
   const removeBtn = block.querySelector('.btn-remove-exercise');
   const addSetBtn = block.querySelector('.btn-add-set');
@@ -2457,38 +2477,24 @@ function addExerciseBlock(existingEx) {
     setTimeout(() => newRow.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60);
   });
 
-  // Click exercise name to see progress
-  nameInput.addEventListener('dblclick', () => {
-    const name = nameInput.value.trim();
-    if (name) showProgressModal(name);
-  });
-
-  // Long press on mobile
-  let pressTimer;
+  // Tap changes the exercise; long press shows progress
+  let pressTimer, longPressed = false;
   nameInput.addEventListener('touchstart', () => {
+    longPressed = false;
     pressTimer = setTimeout(() => {
       const name = nameInput.value.trim();
-      if (name) showProgressModal(name);
+      if (name) { longPressed = true; showProgressModal(name); }
     }, 500);
-  });
+  }, { passive: true });
   nameInput.addEventListener('touchend', () => clearTimeout(pressTimer));
   nameInput.addEventListener('touchmove', () => clearTimeout(pressTimer));
-
-  // Exercise name autocomplete
-  nameInput.addEventListener('input', () => {
-    const val = nameInput.value.trim().toLowerCase();
-    updatePRBadge(nameInput.value.trim());
-    if (!val) { acList.classList.remove('show'); return; }
-    const matches = appData.exerciseNames.filter(n => n.toLowerCase().includes(val));
-    renderACList(acList, matches, name => {
+  nameInput.addEventListener('click', () => {
+    if (longPressed) { longPressed = false; return; }
+    openExercisePicker(name => {
       nameInput.value = name;
-      acList.classList.remove('show');
-      updatePRBadge(name);
+      updatePRBadge();
+      autoSaveSession();
     });
-  });
-  nameInput.addEventListener('blur', () => {
-    setTimeout(() => acList.classList.remove('show'), 200);
-    autoSaveSession();
   });
 
   // Remove exercise
@@ -2512,6 +2518,269 @@ function addExerciseBlock(existingEx) {
   } else {
     addSetRow(setsContainer, '', '');
   }
+}
+
+// ═══════════════════════════════════════════════
+// EXERCISE PICKER
+// ═══════════════════════════════════════════════
+// name | movement | muscle | tool | specifics
+const CATALOG = `
+Бег легкий|Бег|Ноги||легкий
+Выпады с гантелями с платформы|Выпады|Ноги|Гантели|с платформы
+Жим Z штанги французский|Жим|Трицепс|Z-штанга|французский
+Жим в Смите на наклонной скамье головой вверх|Жим|Грудь|Смит|на наклонной скамье;головой вверх
+Жим в Смите на наклонной скамье головой вниз|Жим|Грудь|Смит|на наклонной скамье;головой вниз
+Жим в Смите сидя|Жим|Плечи|Смит|сидя
+Жим в Хаммере на грудь|Жим|Грудь|Хаммер|
+Жим в тренажере на трицепс|Жим|Трицепс|Тренажер|
+Жим верхнего блока на трицепс|Жим|Трицепс|Блок|
+Жим гантелей Арнольда|Жим|Плечи|Гантели|Арнольда
+Жим гантелей на горизонтальной скамье поочередно|Жим|Грудь|Гантели|на горизонтальной скамье;поочередно
+Жим гантелей на наклонной скамье головой вверх|Жим|Грудь|Гантели|на наклонной скамье;головой вверх
+Жим гантелей на наклонной скамье головой вверх поочередно|Жим|Грудь|Гантели|на наклонной скамье;головой вверх;поочередно
+Жим гантелей сидя|Жим|Плечи|Гантели|сидя
+Жим гантели из-за головы на трицепс|Жим|Трицепс|Гантели|из-за головы
+Жим платформы ногами|Жим|Ноги|Тренажер|платформы ногами
+Жим штанги на горизонтальной скамье|Жим|Грудь|Штанга|на горизонтальной скамье
+Жим штанги на горизонтальной скамье узким хватом|Жим|Грудь|Штанга|на горизонтальной скамье;узким хватом
+Жим штанги на наклонной скамье головой вверх|Жим|Грудь|Штанга|на наклонной скамье;головой вверх
+Жим штанги на наклонной скамье головой вниз|Жим|Грудь|Штанга|на наклонной скамье;головой вниз
+Жим штанги стоя|Жим|Плечи|Штанга|стоя
+Жим штанги стоя из-за головы|Жим|Плечи|Штанга|стоя;из-за головы
+Комплекс на ноги в тренажерах|Комплекс|Ноги|Тренажер|
+Махи гантелями в стороны в наклоне|Махи|Плечи|Гантели|в стороны;в наклоне
+Махи гантелями в стороны стоя|Махи|Плечи|Гантели|в стороны;стоя
+Отведение локтя с гантелью на заднюю дельту|Отведение|Плечи|Гантели|на заднюю дельту
+Отжимания в тренажере брусья|Отжимания|Трицепс|Тренажер|брусья
+Отжимания от брусьев|Отжимания|Трицепс|Свой вес|от брусьев
+Подтягивания к перекладине|Подтягивания|Спина|Свой вес|к перекладине
+Подъем гантелей на бицепс на наклонной скамье|Подъем|Бицепс|Гантели|на наклонной скамье
+Подъем гантелей на бицепс стоя|Подъем|Бицепс|Гантели|стоя
+Подъем гантелей на бицепс стоя молотки|Подъем|Бицепс|Гантели|стоя;молотки
+Подъем гантели перед собой|Подъем|Плечи|Гантели|перед собой
+Подъем штанги на бицепс стоя|Подъем|Бицепс|Штанга|стоя
+Подъем штанги на бицепс стоя хватом сверху|Подъем|Бицепс|Штанга|стоя;хватом сверху
+Подъем штанги перед собой|Подъем|Плечи|Штанга|перед собой
+Примоболан|Другое|Другое||
+Приседания в Смите|Приседания|Ноги|Смит|
+Приседания в гаке|Приседания|Ноги|Тренажер|в гаке
+Приседания со штангой|Приседания|Ноги|Штанга|
+Приседания со штангой фронтальные|Приседания|Ноги|Штанга|фронтальные
+Протяжка штанги стоя|Протяжка|Плечи|Штанга|стоя
+Пуловер в кроссовере|Пуловер|Грудь|Блок|в кроссовере
+Пуловер с гантелью на горизонтальной скамье на грудь|Пуловер|Грудь|Гантели|на горизонтальной скамье
+Разведение бедер в тренажере|Разведение|Ноги|Тренажер|бедер
+Разведение гантелей в наклоне на заднюю дельту|Разведение|Плечи|Гантели|в наклоне;на заднюю дельту
+Разведение гантелей на наклонной скамье|Разведение|Грудь|Гантели|на наклонной скамье
+Разведение рук в тренажере на заднюю дельту|Разведение|Плечи|Тренажер|на заднюю дельту
+Разгибание верхнего блока с канатом на трицепс|Разгибание|Трицепс|Блок|с канатом
+Разгибание ног в тренажере|Разгибание|Ноги|Тренажер|
+Разгибание рук с гантелями на трицепс в наклоне|Разгибание|Трицепс|Гантели|в наклоне
+Разгибание рук с гантелями на трицепс лежа|Разгибание|Трицепс|Гантели|лежа
+Разгибание рук со штангой на трицепс в наклоне|Разгибание|Трицепс|Штанга|в наклоне
+Разгибание рук со штангой на трицепс на наклонной скамье|Разгибание|Трицепс|Штанга|на наклонной скамье
+Сведение бедер в тренажере|Сведение|Ноги|Тренажер|бедер
+Сведение рук в кроссовере|Сведение|Грудь|Блок|в кроссовере
+Сгибание нижнего блока на бицепс|Сгибание|Бицепс|Блок|нижнего
+Скручивания в римском стуле|Скручивания|Другое|Свой вес|в римском стуле
+Сустанон|Другое|Другое||
+Тяга Т-грифа|Тяга|Спина|Штанга|Т-грифа
+Тяга блока на заднюю дельту|Тяга|Плечи|Блок|на заднюю дельту
+Тяга в Смите румынская|Тяга|Ноги|Смит|румынская
+Тяга в Хаммере вертикальная|Тяга|Спина|Хаммер|вертикальная
+Тяга верхнего блока широким хватом|Тяга|Спина|Блок|широким хватом
+Тяга гантелей на наклонной скамье на заднюю дельту|Тяга|Плечи|Гантели|на наклонной скамье;на заднюю дельту
+Тяга гантелей на наклонной скамье на спину|Тяга|Спина|Гантели|на наклонной скамье
+Тяга нижнего блока горизонтальная|Тяга|Спина|Блок|горизонтальная
+Тяга штанги в наклоне|Тяга|Спина|Штанга|в наклоне
+Тяга штанги на наклонной скамье на заднюю дельту|Тяга|Плечи|Штанга|на наклонной скамье;на заднюю дельту
+Тяга штанги румынская|Тяга|Ноги|Штанга|румынская
+Тяга штанги становая|Тяга|Спина|Штанга|становая
+Тяга штанги становая широким хватом|Тяга|Спина|Штанга|становая;широким хватом
+Швунг-комплекс|Комплекс|Плечи|Штанга|
+`.trim().split('\n').map(line => {
+  const [name, mv, mu, tool, spec] = line.split('|');
+  return { name, mv, mu, tool, spec: spec ? spec.split(';') : [] };
+});
+const PICK_MUSCLES = ['Грудь','Спина','Ноги','Плечи','Бицепс','Трицепс','Другое'];
+const PICK_TOOLS = ['Штанга','W-штанга','Z-штанга','Гантели','Блок','Тренажер','Смит','Хаммер','Свой вес'];
+const TOOL_PHRASE = { 'Штанга':'штанги', 'W-штанга':'W-штанги', 'Z-штанга':'Z штанги', 'Гантели':'гантелей', 'Блок':'блока', 'Тренажер':'в тренажере', 'Смит':'в Смите', 'Хаммер':'в Хаммере' };
+
+let pk = null; // state of the open picker
+
+function allExercises() {
+  const list = [...CATALOG, ...(appData.customExercises || [])];
+  const known = new Set(list.map(x => nameKey(x.name)));
+  const movements = [...new Set(list.map(x => x.mv))];
+  // names from history that have no tags yet
+  [...(appData.exerciseNames || []), ...appData.trainings.flatMap(t => (t.exercises || []).map(e => e.name))].forEach(name => {
+    if (!name || known.has(nameKey(name))) return;
+    known.add(nameKey(name));
+    const first = name.trim().split(/\s+/)[0];
+    list.push({ name: name.trim(), mv: movements.find(m => nameKey(m) === nameKey(first)) || 'Другое', mu: '', tool: '', spec: [] });
+  });
+  return list;
+}
+
+function lastUsedMap() {
+  const used = new Map();
+  appData.trainings.forEach(t => (t.exercises || []).forEach(e => {
+    const k = nameKey(e.name);
+    if (t.date > (used.get(k) || '')) used.set(k, t.date);
+  }));
+  return used;
+}
+
+function composedName() {
+  if (!pk.mv) return '';
+  const deltoid = pk.spec.some(x => x.includes('дельт'));
+  return [pk.mv, TOOL_PHRASE[pk.tool],
+    pk.mu && pk.mu !== 'Другое' && !deltoid ? 'на ' + pk.mu.toLowerCase() : '',
+    ...pk.spec].filter(Boolean).join(' ');
+}
+
+function openExercisePicker(onPick) {
+  pk = { mv: '', mu: '', tool: '', spec: [], text: '', typed: false, more: {}, onPick };
+  let el = document.getElementById('ex-picker');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'ex-picker';
+    el.innerHTML = `<div class="pk-top"><button type="button" class="pk-close">✕</button>
+      <textarea class="pk-search" rows="2" placeholder="🔍 Поиск" autocomplete="off"></textarea>
+      <button type="button" class="pk-add">＋ Добавить</button></div><div class="pk-blocks"></div>
+      <h4 class="pk-title"></h4><div class="pk-list"></div>`;
+    document.body.appendChild(el);
+    el.querySelector('.pk-close').addEventListener('click', closeExercisePicker);
+    el.querySelector('.pk-search').addEventListener('input', e => {
+      pk.text = e.target.value.replace(/\n/g, ' ');
+      pk.typed = pk.text.trim() !== '';
+      renderPicker();
+    });
+    el.querySelector('.pk-add').addEventListener('click', addFromPicker);
+  }
+  el.classList.add('show');
+  renderPicker();
+}
+
+function closeExercisePicker() {
+  document.getElementById('ex-picker')?.classList.remove('show');
+  pk = null;
+}
+
+function finishPick(name) {
+  const done = pk.onPick;
+  closeExercisePicker();
+  done(name);
+}
+
+async function addFromPicker() {
+  const name = pk.text.trim().replace(/\s+/g, ' ');
+  if (!name) return;
+  const existing = allExercises().find(x => nameKey(x.name) === nameKey(name));
+  if (existing) return finishPick(existing.name);
+  const mv = effectiveMovement(allExercises()) || 'Другое';
+  appData.customExercises = [...(appData.customExercises || []), { name, mv, mu: pk.mu, tool: pk.tool, spec: [...pk.spec] }];
+  appData.exerciseNames = addToNameList(appData.exerciseNames, name);
+  await saveData(appData);
+  finishPick(name);
+}
+
+// A picked movement, or a movement typed as the first word of the search
+function effectiveMovement(all) {
+  if (pk.mv) return pk.mv;
+  const first = nameKey(pk.text).split(' ')[0];
+  return [...new Set(all.map(x => x.mv))].find(m => nameKey(m) === first) || '';
+}
+
+function renderPicker() {
+  const el = document.getElementById('ex-picker');
+  const all = allExercises();
+  const used = lastUsedMap();
+  const recent = (a, b) => (used.get(nameKey(b.name)) || '').localeCompare(used.get(nameKey(a.name)) || '') || a.name.localeCompare(b.name);
+  all.sort(recent);
+  if (!pk.typed) pk.text = composedName();
+  const box = el.querySelector('.pk-search');
+  if (box.value !== pk.text) box.value = pk.text;
+
+  const words = pk.typed ? nameKey(pk.text).split(' ').filter(Boolean) : [];
+  const matchesText = x => words.every(w => nameKey(x.name).includes(w));
+  const mv = effectiveMovement(all);
+  const ofMovement = all.filter(x => x.mv === mv);
+  const uniq = a => [...new Set(a.filter(Boolean))];
+
+  const blocks = el.querySelector('.pk-blocks');
+  blocks.innerHTML = '';
+  const block = (title, values, selected, onTap, key, every) => {
+    const h = document.createElement('h4');
+    h.textContent = title;
+    const row = document.createElement('div');
+    row.className = 'pk-chips';
+    blocks.append(h, row);
+    if (values === null) { row.innerHTML = '<small>🔒 сначала выберите движение</small>'; return; }
+    const extra = every ? every.filter(v => !values.includes(v)) : [];
+    const shown = pk.more[key] ? [...values, ...extra] : values;
+    const chip = (label, cls, fn) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'pk-chip' + cls;
+      b.textContent = label;
+      b.addEventListener('click', fn);
+      row.appendChild(b);
+    };
+    shown.forEach(v => chip(v, selected(v) ? ' on' : '', () => { onTap(v); if (pk.more[key]) pk.more[key] = false; renderPicker(); }));
+    if (extra.length) chip(pk.more[key] ? 'меньше' : 'ещё…', ' more', () => { pk.more[key] = !pk.more[key]; renderPicker(); });
+  };
+  // A tap rebuilds the name, unless the user has written a name of their own
+  const compose = () => {
+    const onlyMovement = [...new Set(all.map(x => x.mv))].some(m => nameKey(m) === nameKey(pk.text));
+    if (pk.typed && (onlyMovement || !pk.text.trim())) pk.typed = false;
+  };
+
+  const movements = uniq(all.filter(x => (!pk.mu || mv || x.mu === pk.mu) && (mv || matchesText(x))).map(x => x.mv));
+  // Only a few movements are shown, to leave room for the exercise list
+  block('ДВИЖЕНИЕ', mv ? [mv] : movements.slice(0, 7), v => v === mv, v => {
+    compose();
+    const clear = v === mv;
+    pk.mv = clear ? '' : v;
+    pk.mu = ''; pk.tool = ''; pk.spec = []; pk.more = {};
+    if (clear) { pk.typed = false; pk.text = ''; }
+  }, 'mv', mv || !pk.typed ? uniq(all.filter(x => !pk.mu || mv || x.mu === pk.mu).map(x => x.mv)) : movements);
+
+  const byMuscle = ofMovement.filter(x => !pk.mu || x.mu === pk.mu);
+  const byTool = byMuscle.filter(x => !pk.tool || x.tool === pk.tool);
+  block('МЫШЦЫ', mv ? uniq([pk.mu, ...ofMovement.map(x => x.mu)]) : null, v => v === pk.mu,
+    v => { compose(); pk.mv = mv; pk.mu = v === pk.mu ? '' : v; }, 'mu', PICK_MUSCLES);
+  block('ИНСТРУМЕНТ', mv ? uniq([pk.tool, ...byMuscle.map(x => x.tool)]) : null, v => v === pk.tool,
+    v => { compose(); pk.mv = mv; pk.tool = v === pk.tool ? '' : v; }, 'tool', PICK_TOOLS);
+  block('ОСОБЕННОСТИ', mv ? uniq([...pk.spec, ...byTool.flatMap(x => x.spec)]) : null, v => pk.spec.includes(v),
+    v => { compose(); pk.mv = mv; pk.spec = pk.spec.includes(v) ? pk.spec.filter(x => x !== v) : [...pk.spec, v]; }, 'spec',
+    uniq(all.flatMap(x => x.spec)));
+
+  const fits = x => (!mv || x.mv === mv) && (!pk.mu || x.mu === pk.mu) && (!pk.tool || x.tool === pk.tool)
+    && pk.spec.every(v => x.spec.includes(v)) && matchesText(x);
+  let list = all.filter(fits);
+  let title = 'УПРАЖНЕНИЯ, СНАЧАЛА НЕДАВНИЕ';
+  if (!list.length) {
+    title = 'ПОХОЖИЕ';
+    const score = x => (x.mu === pk.mu) * 2 + (x.tool === pk.tool) + pk.spec.filter(v => x.spec.includes(v)).length;
+    list = all.filter(x => x.mv === mv).sort((a, b) => score(b) - score(a) || recent(a, b));
+  }
+  // Without a movement picked, the muscle groups of today's split come first
+  if (!mv && !words.length && pickedMuscles.length) {
+    list.sort((a, b) => pickedMuscles.includes(b.mu) - pickedMuscles.includes(a.mu));
+  }
+  el.querySelector('.pk-title').textContent = title;
+  const listBox = el.querySelector('.pk-list');
+  listBox.innerHTML = '';
+  list.forEach(x => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'pk-item';
+    b.textContent = x.name;
+    b.addEventListener('click', () => finishPick(x.name));
+    listBox.appendChild(b);
+  });
+  el.querySelector('.pk-add').style.display = pk.text.trim() ? 'block' : 'none';
 }
 
 // ═══════════════════════════════════════════════
@@ -3095,6 +3364,10 @@ document.getElementById('settings-import-btn').addEventListener('click', () => {
           // Merge name lists
           imported.trainingNames?.forEach(n => {
             if (!appData.trainingNames.includes(n)) appData.trainingNames.push(n);
+          });
+          imported.customExercises?.forEach(x => {
+            appData.customExercises = appData.customExercises || [];
+            if (!appData.customExercises.some(y => nameKey(y.name) === nameKey(x.name))) appData.customExercises.push(x);
           });
           imported.exerciseNames?.forEach(n => {
             if (!appData.exerciseNames.includes(n)) appData.exerciseNames.push(n);
